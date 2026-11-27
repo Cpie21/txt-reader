@@ -22,7 +22,7 @@
     { id: "white", bg: "#f8f8f6", fg: "#1d1d1f", tone: "light", name: "白" },
   ];
   const FONTS = { sans: "var(--sans)", serif: "var(--serif)", kai: "var(--kai)" };
-  const DEFAULTS = { fs: 19, lh: 1.9, pg: 0.8, mw: 720, font: "sans", theme: "ink", mode: "scroll", indent: true, rate: 1, dark: "ink", light: "paper" };
+  const DEFAULTS = { fs: 19, lh: 1.9, pg: 0.8, mw: 720, font: "sans", theme: "ink", mode: "scroll", indent: true, rate: 1, autoRate: 1, dark: "ink", light: "paper" };
   const RANGES = {
     fs: { min: 14, max: 30, step: 1, fmt: (v) => String(v) },
     lh: { min: 1.4, max: 2.6, step: 0.05, fmt: (v) => v.toFixed(2) },
@@ -545,7 +545,9 @@
       const st = scroller.scrollTop;
       flow.prepend(chapterEl(prev));
       R.rendered.unshift(prev);
-      scroller.scrollTop = st + (scroller.scrollHeight - before);
+      const dPre = scroller.scrollHeight - before;
+      scroller.scrollTop = st + dPre;
+      if (A.on) A.y += dPre;
       lastY = scroller.scrollTop;
       changed = true;
     }
@@ -557,7 +559,9 @@
         const before = scroller.scrollHeight;
         first.remove();
         R.rendered.shift();
-        scroller.scrollTop = st - (before - scroller.scrollHeight);
+        const dTrim = before - scroller.scrollHeight;
+        scroller.scrollTop = st - dTrim;
+        if (A.on) A.y -= dTrim;
         lastY = scroller.scrollTop;
         changed = true;
       } else if (lastSec && lastSec.getBoundingClientRect().top > h * 3) {
@@ -623,7 +627,7 @@
         scrollTick = false;
         const y = scroller.scrollTop;
         if (Math.abs(y - lastY) > 6) {
-          if (!openName && !prog.dragging) setBars(!(y > lastY && y > 120));
+          if (!openName && !prog.dragging && !A.on) setBars(!(y > lastY && y > 120));
           lastY = y;
         }
         fillScroll();
@@ -731,7 +735,7 @@
   function updatePageNo() {
     $("#pageNo").textContent = `${R.page + 1} / ${R.pages}`;
   }
-  function turn(d) {
+  function turn(d, fromAuto) {
     if (!R.book) return;
     const n = R.book.chapters.length;
     const np = R.page + d;
@@ -749,7 +753,7 @@
       kickPager();
       updatePageNo();
     }
-    setBars(false);
+    if (!fromAuto) setBars(false);
     updateCurrent();
     scheduleSave();
   }
@@ -873,6 +877,7 @@
     if (opts.user) ttsStop();
     if (!isScroll() && opts.from != null) renderPaged(ch, p, { from: opts.from });
     else renderAt(ch, p, opts.align);
+    if (A.on) { A.y = scroller.scrollTop; A.pageElapsed = 0; }
     updateCurrent(true);
     scheduleSave();
   }
@@ -937,12 +942,19 @@
   const islRate = $("#islRate");
   const islTtsStop = $("#islTtsStop");
   const islTtsCollapse = $("#islTtsCollapse");
+  const islAutoToggle = $("#islAutoToggle");
+  const islAutoSlow = $("#islAutoSlow");
+  const islAutoSpd = $("#islAutoSpd");
+  const islAutoCompactSpd = $("#islAutoCompactSpd");
+  const islAutoFast = $("#islAutoFast");
+  const islAutoStop = $("#islAutoStop");
+  const islAutoProg = $("#islAutoProg");
   let islandState = "compact";
   let islandMorphT = 0;
   let islandNoticeT = 0;
 
   function syncIslandGlass(mode) {
-    const isPanel = mode === "search" || mode === "tts";
+    const isPanel = mode === "search" || mode === "tts" || mode === "auto";
     islandGlass.classList.toggle("clear", !isPanel);
     const wantLens = isPanel ? "panel" : "pill";
     if (islandGlass.dataset.lens !== wantLens) {
@@ -969,7 +981,7 @@
     else if (R.barsShown === false) island.setAttribute("data-hidden", "");
     if (islandShell._jelly) islandShell._jelly.setGain(next === "compact" || next === "notice" ? 1 : 0);
 
-    const isPanel = next === "search" || next === "tts";
+    const isPanel = next === "search" || next === "tts" || next === "auto";
     islandGlass.classList.toggle("clear", !isPanel);
 
     if (!instant && !reduced && w0 > 0 && h0 > 0 && prev !== next) {
@@ -999,7 +1011,7 @@
 
   function islandNotice(ico, text) {
     if (!R.book || document.body.dataset.view !== "reader") return toast(ico, text);
-    if (islandState === "search" || islandState === "tts") return;
+    if (islandState === "search" || islandState === "tts" || islandState === "auto") return;
     clearTimeout(islandNoticeT);
     islandNoticeEl.innerHTML = (ico ? icon(ico) : "") + `<span>${esc(text)}</span>`;
     $$(".ico", islandNoticeEl).forEach(playIcon);
@@ -1012,7 +1024,8 @@
   islandCompact.addEventListener("click", (e) => {
     e.stopPropagation();
     if (!R.book) return;
-    if (T.on) openPanel("tts");
+    if (A.on) autoShowControls(true);
+    else if (T.on) openPanel("tts");
     else openPanel("toc");
   });
   islTtsCollapse.addEventListener("click", (e) => {
@@ -1034,6 +1047,184 @@
     ttsStop();
     closePanel();
   });
+
+  /* ---------- hands-free auto-read (smooth sub-pixel auto-scroll + paged auto-turn + Wake Lock) ---------- */
+  const A = { on: false, paused: false, raf: 0, last: 0, y: 0, pageElapsed: 0, yieldUntil: 0, wake: null, hideT: 0, hovering: false };
+  const AUTO_STEPS = [0.4, 0.6, 0.8, 1.0, 1.2, 1.5, 1.8, 2.2, 2.8, 3.5];
+
+  function autoPeriod() {
+    const baseSec = P.spread ? 18 : 12;
+    return clamp(baseSec / (S.autoRate || 1), 3, 45);
+  }
+  function autoLabel() {
+    const r = S.autoRate || 1;
+    return isScroll() ? r.toFixed(1) + "×" : Math.round(autoPeriod()) + "s";
+  }
+  function autoSyncUI() {
+    const b = $('#bar [data-act="auto"]');
+    if (b) b.setAttribute("aria-pressed", String(A.on));
+    const ico = $("[data-auto-icon]");
+    if (ico) ico.toggleAttribute("data-on", A.on && !A.paused);
+    const pIco = $("[data-auto-pause-icon]");
+    if (pIco) pIco.toggleAttribute("data-on", A.paused);
+    island.dataset.auto = A.on ? "on" : "";
+    island.dataset.autoPaused = A.on && A.paused ? "on" : "";
+    const lbl = autoLabel();
+    islAutoSpd.textContent = lbl;
+    islAutoCompactSpd.textContent = A.paused ? "⏸" : lbl;
+    if (!A.on || isScroll()) islAutoProg.style.transform = "scaleX(0)";
+  }
+  async function acquireWake() {
+    if (!("wakeLock" in navigator) || A.wake || document.hidden) return;
+    try {
+      A.wake = await navigator.wakeLock.request("screen");
+      A.wake.addEventListener("release", () => (A.wake = null));
+    } catch (_) {}
+  }
+  function releaseWake() {
+    if (!A.wake) return;
+    try { A.wake.release(); } catch (_) {}
+    A.wake = null;
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && A.on && !A.paused) acquireWake();
+    else if (document.hidden) releaseWake();
+  });
+
+  function autoArmHide(ms = 3400) {
+    clearTimeout(A.hideT);
+    if (!A.on || A.paused || A.hovering) return;
+    A.hideT = setTimeout(() => {
+      if (!A.on || A.paused || A.hovering) return;
+      if (islandState === "auto") setIsland("compact");
+      if (!openName) setBars(false);
+    }, ms);
+  }
+  function autoShowControls(stay) {
+    clearTimeout(islandNoticeT);
+    clearTimeout(A.hideT);
+    setBars(true);
+    autoSyncUI();
+    setIsland("auto");
+    if (!stay) autoArmHide(3400);
+  }
+  function autoBump(dir) {
+    const cur = S.autoRate || 1;
+    let idx = AUTO_STEPS.findIndex((x) => x >= cur - 0.01);
+    if (idx < 0) idx = AUTO_STEPS.length - 1;
+    const next = clamp(idx + dir, 0, AUTO_STEPS.length - 1);
+    S.autoRate = AUTO_STEPS[next];
+    saveSettings();
+    autoSyncUI();
+    if (A.on && islandState === "auto") autoArmHide(2600);
+  }
+  function autoTick(now) {
+    if (!A.on) return;
+    const dt = A.last ? Math.min(0.1, (now - A.last) / 1000) : 0;
+    A.last = now;
+    const modalPause = openName === "toc" || openName === "search" || openName === "typo";
+    if (!A.paused && !modalPause && !prog.dragging && R.book && !document.hidden) {
+      if (isScroll()) {
+        if (now < A.yieldUntil) {
+          A.y = scroller.scrollTop;
+        } else {
+          if (Math.abs(scroller.scrollTop - A.y) > 4) A.y = scroller.scrollTop;
+          A.y += 42 * (S.autoRate || 1) * dt;
+          const maxTop = scroller.scrollHeight - scroller.clientHeight;
+          const atLastCh = R.rendered[R.rendered.length - 1] >= R.book.chapters.length - 1;
+          if (atLastCh && A.y >= maxTop - 1) {
+            scroller.scrollTop = maxTop;
+            autoStop();
+            islandNotice("circle-check", "已读完本书");
+            return;
+          }
+          scroller.scrollTop = A.y;
+        }
+      } else {
+        const period = autoPeriod();
+        A.pageElapsed += dt;
+        const frac = clamp(A.pageElapsed / period, 0, 1);
+        islAutoProg.style.transform = `scaleX(${frac.toFixed(4)})`;
+        if (A.pageElapsed >= period) {
+          A.pageElapsed = 0;
+          if (R.ch >= R.book.chapters.length - 1 && R.page >= R.pages - 1) {
+            autoStop();
+            islandNotice("circle-check", "已读完本书");
+            return;
+          }
+          turn(1, true);
+        }
+      }
+    } else if (isScroll()) {
+      A.y = scroller.scrollTop;
+    }
+    A.raf = requestAnimationFrame(autoTick);
+  }
+  function autoStart() {
+    if (!R.book) return;
+    ttsStop();
+    if (openName) closePanel();
+    A.on = true;
+    A.paused = false;
+    A.last = 0;
+    A.y = scroller.scrollTop;
+    A.pageElapsed = 0;
+    A.yieldUntil = 0;
+    acquireWake();
+    autoShowControls(false);
+    if (!A.raf) A.raf = requestAnimationFrame(autoTick);
+  }
+  function autoTogglePause() {
+    if (!A.on) return;
+    A.paused = !A.paused;
+    A.last = 0;
+    A.y = scroller.scrollTop;
+    if (A.paused) {
+      releaseWake();
+      clearTimeout(A.hideT);
+    } else {
+      acquireWake();
+      autoArmHide(2400);
+    }
+    autoSyncUI();
+  }
+  function autoStop() {
+    if (!A.on) return;
+    A.on = false;
+    A.paused = false;
+    cancelAnimationFrame(A.raf);
+    A.raf = 0;
+    clearTimeout(A.hideT);
+    releaseWake();
+    if (islandState === "auto") setIsland("compact");
+    autoSyncUI();
+  }
+
+  // Gentle yield when user scrolls manually during auto-scroll
+  const yieldAuto = () => {
+    if (A.on && !A.paused) A.yieldUntil = performance.now() + 1400;
+  };
+  scroller.addEventListener("wheel", yieldAuto, { passive: true });
+  scroller.addEventListener("touchstart", yieldAuto, { passive: true });
+
+  islandShell.addEventListener("pointerenter", () => {
+    A.hovering = true;
+    clearTimeout(A.hideT);
+  });
+  islandShell.addEventListener("pointerleave", () => {
+    A.hovering = false;
+    if (A.on && !A.paused && islandState === "auto") autoArmHide(2200);
+  });
+  islAutoToggle.addEventListener("click", (e) => { e.stopPropagation(); autoTogglePause(); });
+  islAutoSlow.addEventListener("click", (e) => { e.stopPropagation(); autoBump(-1); });
+  islAutoFast.addEventListener("click", (e) => { e.stopPropagation(); autoBump(1); });
+  islAutoSpd.addEventListener("click", (e) => {
+    e.stopPropagation();
+    clearTimeout(A.hideT);
+    setIsland("compact");
+    if (A.on && !A.paused) setBars(false);
+  });
+  islAutoStop.addEventListener("click", (e) => { e.stopPropagation(); autoStop(); });
 
   function setBars(show) {
     if (R.barsShown === show) return;
@@ -1101,6 +1292,8 @@
         return goChapter(-1);
       case "next":
         return goChapter(1);
+      case "auto":
+        return A.on ? autoStop() : autoStart();
       case "tts":
         return T.on ? ttsStop() : ttsStart();
       case "home":
@@ -1139,10 +1332,12 @@
     setBars(true);
     if (name === "search" || name === "tts") {
       clearTimeout(islandNoticeT);
+      clearTimeout(A.hideT);
       if (name === "tts") syncIslandTts();
       setIsland(name);
       if (name === "search") setTimeout(() => { q.focus(); q.select(); }, 90);
     } else {
+      if (islandState === "auto") setIsland("compact");
       panels[name].setAttribute("data-open", "");
       glassify(panels[name]);
       jellyify(panels[name]);
@@ -1509,6 +1704,7 @@
     if (R.book) {
       renderAt(a.ch, a.p);
       if (m === "page") setBars(true);
+      if (A.on) { A.y = scroller.scrollTop; A.pageElapsed = 0; autoSyncUI(); }
       islandNotice(m === "page" ? "book-open" : "scroll-text", m === "page" ? "翻页模式" : "滚动模式");
     }
   }
@@ -1563,6 +1759,7 @@
   }
   function ttsStart() {
     if (!synth || !R.book) return islandNotice("headphones", "当前浏览器不支持朗读");
+    autoStop();
     ensureTTS();
     T.on = true;
     ttsUI();
@@ -1692,6 +1889,7 @@
       return showLibrary();
     }
     if (R.book) saveNow();
+    autoStop();
     ttsStop();
     closePanel();
     R.book = book;
@@ -1729,6 +1927,7 @@
   }
   function showLibrary() {
     if (R.book) saveNow();
+    autoStop();
     ttsStop();
     closePanel();
     R.book = null;
@@ -1758,6 +1957,8 @@
     switch (e.key) {
       case "Escape":
         if (openName) closePanel();
+        else if (islandState === "auto") setIsland("compact");
+        else if (A.on) autoStop();
         else location.hash = "";
         break;
       case "ArrowRight":
@@ -1807,6 +2008,17 @@
         break;
       case "p":
         T.on ? ttsStop() : ttsStart();
+        break;
+      case "g":
+        A.on ? autoStop() : autoStart();
+        break;
+      case "-":
+      case "_":
+        if (A.on) autoBump(-1);
+        break;
+      case "=":
+      case "+":
+        if (A.on) autoBump(1);
         break;
     }
   });

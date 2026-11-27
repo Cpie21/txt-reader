@@ -19,6 +19,8 @@
     "skip-back": '<path class="p0" pathLength="1" d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/><path class="p1" pathLength="1" d="M3 20V4"/>',
     "skip-forward": '<path class="p0" pathLength="1" d="M21 4v16"/><path class="p1" pathLength="1" d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/>',
     "plus": '<path class="p0" pathLength="1" d="M5 12h14"/><path class="p1" pathLength="1" d="M12 5v14"/>',
+    "minus": '<path class="p0" pathLength="1" d="M5 12h14"/>',
+    "chevrons-down": '<path class="p0" pathLength="1" d="m7 6 5 5 5-5"/><path class="p1" pathLength="1" d="m7 13 5 5 5-5"/>',
     "x": '<path class="p0" pathLength="1" d="M18 6 6 18"/><path class="p1" pathLength="1" d="m6 6 12 12"/>',
     "scroll-text": '<path class="p0" pathLength="1" d="M15 12h-5"/><path class="p1" pathLength="1" d="M15 8h-5"/><path class="p2" pathLength="1" d="M19 17V5a2 2 0 0 0-2-2H4"/><path class="p3" pathLength="1" d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>',
     "book-open": '<path class="p0" pathLength="1" d="M12 5v16"/><path class="p1" pathLength="1" d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/>',

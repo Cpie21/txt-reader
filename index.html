@@ -72,6 +72,9 @@
         </div>
         <button class="tb" data-act="next" aria-label="下一章" data-i="skip-forward"></button>
         <span class="pct label" id="pct">0%</span>
+        <button class="tb" data-act="auto" aria-label="自动滚动">
+          <span class="swap" data-auto-icon><span data-i="chevrons-down"></span><span data-i="pause"></span></span>
+        </button>
         <button class="tb" data-act="tts" aria-label="朗读">
           <span class="swap" data-tts-icon><span data-i="headphones"></span><span data-i="pause"></span></span>
         </button>
@@ -87,11 +90,23 @@
           <div class="island-body">
             <button class="island-compact" id="islandCompact" type="button" aria-label="当前章节">
               <span class="isl-wave" id="islWave" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="isl-auto-ind" id="islAutoInd" aria-hidden="true" data-i="chevrons-down"></span>
               <span class="rd-no label" id="rdNo"></span>
               <span class="rd-name" id="rdName"></span>
+              <span class="isl-auto-spd label" id="islAutoCompactSpd"></span>
               <span class="isl-dot" id="islDot" aria-hidden="true"></span>
             </button>
             <div class="island-notice" id="islandNotice" role="status" aria-live="polite"></div>
+            <div class="island-auto" id="islandAuto">
+              <button class="isl-auto-toggle" id="islAutoToggle" type="button" aria-label="暂停或继续自动滚动">
+                <span class="swap" data-auto-pause-icon><span data-i="pause"></span><span data-i="play"></span></span>
+              </button>
+              <button class="isl-step" id="islAutoSlow" type="button" aria-label="减速" data-i="minus"></button>
+              <button class="isl-spd label" id="islAutoSpd" type="button" aria-label="收起控制条">1.0×</button>
+              <button class="isl-step" id="islAutoFast" type="button" aria-label="加速" data-i="plus"></button>
+              <button class="isl-close" id="islAutoStop" type="button" aria-label="停止自动滚动" data-i="x"></button>
+              <span class="isl-auto-prog" id="islAutoProg" aria-hidden="true"></span>
+            </div>
             <div class="island-tts" id="islandTts">
               <button class="isl-tts-collapse" id="islTtsCollapse" type="button" aria-label="收起朗读">
                 <span class="isl-wave on" aria-hidden="true"><i></i><i></i><i></i></span>
