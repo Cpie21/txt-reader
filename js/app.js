@@ -51,7 +51,11 @@
   function glassify(root = document) {
     const els = $$("[data-lens]", root);
     if (root.matches && root.matches("[data-lens]")) els.push(root);
-    for (const el of els) if (!el._lg) el._lg = LG.liquid(el, LENS[el.dataset.lens] || LENS.btn);
+    const items = [];
+    for (const el of els) {
+      if (!el._lg || el.dataset.liquid !== "on") items.push({ el, opts: LENS[el.dataset.lens] || LENS.btn });
+    }
+    if (items.length) LG.liquidBatch(items);
   }
   function jellyify(root = document) {
     for (const el of $$("[data-jelly]", root)) if (!el._jelly) el._jelly = LG.jelly(el, JELLY[el.dataset.jelly] || JELLY.btn);
@@ -323,9 +327,19 @@
       .join("");
     const hues = list.slice(0, 3).map((e) => e.hue);
     ["--a1", "--a2", "--a3"].forEach((k, i) => hues[i] != null && html.style.setProperty(k, hues[i]));
+    if (!list.length) glassify($("#emptyDrop"));
     glassify(shelf);
     jellyify(shelf);
+    LG.refreshJellies();
   }
+  const ensureDelGlass = (e) => {
+    const card = e.target.closest && e.target.closest(".book");
+    if (!card) return;
+    const del = $(".del", card);
+    if (del && del.dataset.liquid !== "on") glassify(del);
+  };
+  shelf.addEventListener("pointerover", ensureDelGlass, { passive: true });
+  shelf.addEventListener("focusin", ensureDelGlass);
   shelf.addEventListener("click", async (e) => {
     const card = e.target.closest(".book");
     if (!card) return;
@@ -408,6 +422,7 @@
     e.preventDefault();
     dragDepth++;
     dz.setAttribute("data-on", "");
+    glassify(dz);
   });
   addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
   addEventListener("dragleave", (e) => {
@@ -431,6 +446,7 @@
       (text ? `<span>${esc(text)}</span>` : "") +
       (entry ? icon("circle-check") : "");
     el.setAttribute("data-on", "");
+    glassify(el);
     $$(".ico", el).forEach(playIcon);
     clearTimeout(toastT);
     toastT = setTimeout(() => el.removeAttribute("data-on"), 2400);
@@ -492,19 +508,21 @@
     flow.append(chapterEl(ch));
     scrollToPara(ch, p, align);
     lastY = scroller.scrollTop;
-    fillScroll();
+    fillScroll(true);
   }
   let filling = false;
-  function fillScroll() {
+  function fillScroll(forceSync) {
     if (filling || !R.book || !isScroll()) return;
     filling = true;
     const n = R.book.chapters.length;
     const h = scroller.clientHeight;
     let guard = 0;
+    let changed = !!forceSync;
     while (scroller.scrollHeight - (scroller.scrollTop + h) < h * 1.6 && R.rendered[R.rendered.length - 1] < n - 1 && guard++ < 3) {
       const next = R.rendered[R.rendered.length - 1] + 1;
       flow.append(chapterEl(next));
       R.rendered.push(next);
+      changed = true;
     }
     if (scroller.scrollTop < h * 1.2 && R.rendered[0] > 0) {
       const prev = R.rendered[0] - 1;
@@ -514,6 +532,7 @@
       R.rendered.unshift(prev);
       scroller.scrollTop = st + (scroller.scrollHeight - before);
       lastY = scroller.scrollTop;
+      changed = true;
     }
     while (R.rendered.length > 5) {
       const first = sectionOf(R.rendered[0]);
@@ -525,14 +544,18 @@
         R.rendered.shift();
         scroller.scrollTop = st - (before - scroller.scrollHeight);
         lastY = scroller.scrollTop;
+        changed = true;
       } else if (lastSec && lastSec.getBoundingClientRect().top > h * 3) {
         lastSec.remove();
         R.rendered.pop();
+        changed = true;
       } else break;
     }
-    glassify(flow);
-    jellyify(flow);
-    applyMarks();
+    if (changed) {
+      glassify(flow);
+      jellyify(flow);
+      applyMarks();
+    }
     filling = false;
   }
   function currentScroll() {
@@ -810,6 +833,15 @@
     goTo(c, 0, { user: true, from: d > 0 ? -P.step * 0.55 : P.step * 0.55 });
   }
 
+  const pctEl = $("#pct");
+  const prevBtn = $("#bar [data-act='prev']");
+  const nextBtn = $("#bar [data-act='next']");
+  const rdNoEl = $("#rdNo");
+  const rdNameEl = $("#rdName");
+  const pageHeadEl = $("#pageHead");
+  const markBtn = $('#tools [data-act="mark"]');
+  let lastPctStr = "";
+
   function updateCurrent(force) {
     if (!R.book) return;
     let ch, frac;
@@ -824,18 +856,24 @@
     R.frac = frac;
     const n = R.book.chapters.length;
     const pct = clamp((ch + frac) / n, 0, 1);
-    $("#pct").textContent = Math.floor(pct * 100) + "%";
+    const pctStr = Math.floor(pct * 100) + "%";
+    if (pctStr !== lastPctStr) {
+      lastPctStr = pctStr;
+      pctEl.textContent = pctStr;
+    }
     if (!prog.dragging) prog.set(ch + frac, false);
-    $("#bar [data-act='prev']").disabled = ch === 0;
-    $("#bar [data-act='next']").disabled = ch === n - 1;
+    const prevDis = ch === 0;
+    const nextDis = ch === n - 1;
+    if (prevBtn.disabled !== prevDis) prevBtn.disabled = prevDis;
+    if (nextBtn.disabled !== nextDis) nextBtn.disabled = nextDis;
     if (changed) {
       const { no, name } = TXT.splitTitle(R.book.chapters[ch].title);
-      $("#rdNo").textContent = no;
-      $("#rdName").textContent = name || R.book.chapters[ch].title;
-      $("#pageHead").textContent = R.book.chapters[ch].title;
+      rdNoEl.textContent = no;
+      rdNameEl.textContent = name || R.book.chapters[ch].title;
+      pageHeadEl.textContent = R.book.chapters[ch].title;
       markTocCurrent(openName === "toc" && force);
     }
-    updateMarkBtn();
+    updateMarkBtn(ch);
   }
 
   function setBars(show) {
@@ -933,6 +971,8 @@
     closePanel();
     openName = name;
     panels[name].setAttribute("data-open", "");
+    glassify(panels[name]);
+    jellyify(panels[name]);
     scrim.dataset.on = name;
     const btn = $(`#tools [data-act="${name}"]`);
     if (btn) {
@@ -941,6 +981,7 @@
     }
     setBars(true);
     if (name === "toc") {
+      if (tocDirty) buildToc();
       tocTabs.refresh();
       markTocCurrent(true);
     } else if (name === "search") {
@@ -949,6 +990,7 @@
       syncTypo();
       modeSeg.refresh();
     }
+    LG.refreshJellies();
     dispatchEvent(new Event("cursor-reread"));
   }
   function closePanel() {
@@ -968,6 +1010,7 @@
   const tocList = $("#tocList");
   const marksList = $("#marksList");
   let tocItems = [];
+  let tocDirty = true;
   function renderBookHead() {
     const b = R.book;
     const words = (b.meta.words || "").replace(/\s*字$/, "").replace(/\s+/g, "") || fmtWan(b.chars);
@@ -984,6 +1027,7 @@
     if (intro) intro.addEventListener("click", () => intro.toggleAttribute("data-open"));
   }
   function buildToc() {
+    tocDirty = false;
     const chs = R.book.chapters;
     const marked = new Set(R.marks.map((m) => m.ch));
     const order = chs.map((_, i) => i);
@@ -1004,8 +1048,19 @@
   function markTocCurrent(scroll, all) {
     if (!tocItems.length) return;
     const ch = R.ch;
-    if (all || tocCur !== ch) {
+    if (all || tocCur < 0) {
       for (let i = 0; i < tocItems.length; i++) {
+        const el = tocItems[i];
+        if (!el) continue;
+        el.classList.toggle("read", i < ch);
+        if (i === ch) el.setAttribute("aria-current", "true");
+        else el.removeAttribute("aria-current");
+      }
+      tocCur = ch;
+    } else if (tocCur !== ch) {
+      const lo = Math.min(tocCur, ch);
+      const hi = Math.max(tocCur, ch);
+      for (let i = lo; i <= hi; i++) {
         const el = tocItems[i];
         if (!el) continue;
         el.classList.toggle("read", i < ch);
@@ -1075,7 +1130,8 @@
   function marksChanged() {
     Store.saveMarks(R.book.id, R.marks);
     renderMarks();
-    buildToc();
+    if (openName === "toc") buildToc();
+    else tocDirty = true;
     applyMarks();
     updateMarkBtn();
   }
@@ -1089,13 +1145,23 @@
     }
   }
   let markBtnState = null;
-  function updateMarkBtn() {
+  function updateMarkBtn(chHint) {
     if (!R.book) return;
-    const v = visibleRange();
-    const on = R.marks.some((m) => m.ch === v.ch && m.p >= v.p0 && m.p <= v.p1);
+    let on = false;
+    if (R.marks.length) {
+      const chCheck = chHint !== undefined ? chHint : R.ch;
+      let hasInCh = false;
+      for (let i = 0; i < R.marks.length; i++) {
+        if (R.marks[i].ch === chCheck) { hasInCh = true; break; }
+      }
+      if (hasInCh) {
+        const v = visibleRange();
+        on = R.marks.some((m) => m.ch === v.ch && m.p >= v.p0 && m.p <= v.p1);
+      }
+    }
     if (on !== markBtnState) {
       markBtnState = on;
-      $('#tools [data-act="mark"]').setAttribute("aria-pressed", String(on));
+      markBtn.setAttribute("aria-pressed", String(on));
     }
   }
   function toggleMark() {
@@ -1275,8 +1341,8 @@
     saveSettings();
   });
 
-  /* ---------- read aloud (Web Speech) ---------- */
-  const T = { on: false, token: 0, voice: null, ch: 0, p: 0 };
+  /* ---------- read aloud (Web Speech — lazy voice lookup to avoid cold-start IPC stall) ---------- */
+  const T = { on: false, token: 0, voice: null, ch: 0, p: 0, wired: false };
   const synth = window.speechSynthesis;
   function pickVoice() {
     if (!synth) return;
@@ -1287,7 +1353,9 @@
       vs.find((v) => /^zh/i.test(v.lang)) ||
       null;
   }
-  if (synth) {
+  function ensureTTS() {
+    if (!synth || T.wired) return;
+    T.wired = true;
     pickVoice();
     synth.addEventListener && synth.addEventListener("voiceschanged", pickVoice);
   }
@@ -1298,6 +1366,7 @@
   }
   function ttsStart() {
     if (!synth || !R.book) return toast("headphones");
+    ensureTTS();
     T.on = true;
     ttsUI();
     const a = anchor();
@@ -1438,7 +1507,9 @@
     document.title = book.title;
     prog.config({ max: book.chapters.length });
     renderBookHead();
-    buildToc();
+    tocDirty = true;
+    tocItems = [];
+    tocList.innerHTML = "";
     renderMarks();
     tabPick("list");
     const pos = entry.pos || { ch: 0, p: 0 };
@@ -1446,7 +1517,11 @@
     setBars(true);
     renderAt(pos.ch, pos.p);
     upsertEntry({ id, last: Date.now() });
-    glassify(reader);
+    glassify($("#rdTop"));
+    glassify($("#rdBottom"));
+    jellyify($("#rdTop"));
+    jellyify($("#rdBottom"));
+    LG.refreshJellies();
   }
   function showLibrary() {
     if (R.book) saveNow();
@@ -1456,6 +1531,9 @@
     document.body.dataset.view = "library";
     document.title = "Reader";
     renderShelf();
+    glassify($("#library"));
+    jellyify($("#library"));
+    LG.refreshJellies();
     scrollTo(0, 0);
   }
 
@@ -1553,20 +1631,43 @@
     }, 160);
   });
 
-  /* ---------- grain tile ---------- */
+  /* ---------- grain tile (8-bit indexed grayscale BMP via blob URL — zero canvas/PNG stall) ---------- */
   (function grain() {
     const size = 180;
-    const c = document.createElement("canvas");
-    c.width = c.height = size;
-    const ctx = c.getContext("2d");
-    const img = ctx.createImageData(size, size);
-    for (let i = 0; i < img.data.length; i += 4) {
-      const v = Math.random() * 255;
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
-      img.data[i + 3] = 255;
+    const header = 54;
+    const palette = 256 * 4;
+    const offset = header + palette;
+    const buf = new Uint8Array(offset + size * size);
+    const dv = new DataView(buf.buffer);
+    buf[0] = 0x42; // 'B'
+    buf[1] = 0x4d; // 'M'
+    dv.setUint32(2, buf.length, true);
+    dv.setUint32(10, offset, true);
+    dv.setUint32(14, 40, true);
+    dv.setInt32(18, size, true);
+    dv.setInt32(22, -size, true);
+    dv.setUint16(26, 1, true);
+    dv.setUint16(28, 8, true);
+    dv.setUint32(46, 256, true);
+    for (let i = 0; i < 256; i++) {
+      const p = header + i * 4;
+      buf[p] = buf[p + 1] = buf[p + 2] = i;
     }
-    ctx.putImageData(img, 0, 0);
-    $(".grain").style.backgroundImage = `url(${c.toDataURL()})`;
+    let s = (Date.now() ^ 0x9e3779b9) >>> 0 || 1;
+    for (let i = offset; i < buf.length; i++) {
+      s ^= s << 13;
+      s ^= s >>> 17;
+      s ^= s << 5;
+      buf[i] = s & 255;
+    }
+    let b64;
+    if (typeof buf.toBase64 === "function") b64 = buf.toBase64();
+    else {
+      let str = "";
+      for (let i = 0; i < buf.length; i += 8192) str += String.fromCharCode.apply(null, buf.subarray(i, i + 8192));
+      b64 = btoa(str);
+    }
+    $(".grain").style.backgroundImage = `url(data:image/bmp;base64,${b64})`;
   })();
 
   /* ---------- boot ---------- */
@@ -1576,8 +1677,6 @@
   syncTypo();
   modeSeg.set(S.mode);
   tocTabs.set("list");
-  glassify(document);
-  jellyify(document);
   route(true);
 
   // a tiny hook for debugging in the console

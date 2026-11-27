@@ -190,6 +190,7 @@ body[data-view="reader"] #library {
   pointer-events: none;
   opacity: 0.07;
   mix-blend-mode: overlay;
+  will-change: transform;
   animation: grain 0.8s steps(1) infinite;
 }
 html[data-tone="light"] .grain {
@@ -542,16 +543,30 @@ html[data-tone="light"] .slider .thumb.liquid:not([data-active]) {
 }
 .aura i {
   position: absolute;
-  width: 46vmax;
-  height: 46vmax;
+  width: calc(46vmax + 540px);
+  height: calc(46vmax + 540px);
+  margin: -270px;
   border-radius: 50%;
-  filter: blur(90px);
+  background: radial-gradient(
+    circle closest-side,
+    hsl(var(--ah) var(--as) 50% / 1) 0%,
+    hsl(var(--ah) var(--as) 50% / 0.99) 15%,
+    hsl(var(--ah) var(--as) 50% / 0.93) 30%,
+    hsl(var(--ah) var(--as) 50% / 0.76) 42%,
+    hsl(var(--ah) var(--as) 50% / 0.58) 50%,
+    hsl(var(--ah) var(--as) 50% / 0.45) 55%,
+    hsl(var(--ah) var(--as) 50% / 0.28) 62%,
+    hsl(var(--ah) var(--as) 50% / 0.13) 70%,
+    hsl(var(--ah) var(--as) 50% / 0.04) 80%,
+    hsl(var(--ah) var(--as) 50% / 0) 95%
+  );
   opacity: 0.22;
+  will-change: translate, scale;
   animation: drift 38s ease-in-out infinite alternate;
 }
-.aura i:nth-child(1) { left: -12vmax; top: -16vmax; background: hsl(var(--a1, 215) 70% 50%); }
-.aura i:nth-child(2) { right: -14vmax; top: 10vh; background: hsl(var(--a2, 280) 60% 50%); animation-delay: -12s; animation-duration: 44s; }
-.aura i:nth-child(3) { left: 30vw; bottom: -24vmax; background: hsl(var(--a3, 30) 70% 50%); animation-delay: -24s; }
+.aura i:nth-child(1) { left: -12vmax; top: -16vmax; --ah: var(--a1, 215); --as: 70%; }
+.aura i:nth-child(2) { right: -14vmax; top: 10vh; --ah: var(--a2, 280); --as: 60%; animation-delay: -12s; animation-duration: 44s; }
+.aura i:nth-child(3) { left: 30vw; bottom: -24vmax; --ah: var(--a3, 30); --as: 70%; animation-delay: -24s; }
 html[data-tone="light"] .aura i {
   opacity: 0.16;
 }
@@ -760,14 +775,17 @@ html:not([data-empty]) .empty-drop {
   top: -12px;
   right: -12px;
   opacity: 0;
+  visibility: hidden;
   scale: 0.6;
-  transition: opacity 0.2s, scale 0.4s var(--spring), background-color 0.3s;
+  transition: opacity 0.2s, scale 0.4s var(--spring), background-color 0.3s, visibility 0s 0.2s;
 }
 .book:hover .del,
 .book .del:focus-visible,
 .book .del[data-confirm] {
   opacity: 1;
+  visibility: visible;
   scale: 1;
+  transition: opacity 0.2s, scale 0.4s var(--spring), background-color 0.3s;
 }
 .book .del[data-confirm] {
   background: rgba(230, 60, 60, 0.55);
@@ -776,6 +794,7 @@ html:not([data-empty]) .empty-drop {
 @media (hover: none) {
   .book .del {
     opacity: 0.9;
+    visibility: visible;
     scale: 0.9;
   }
 }
@@ -1634,14 +1653,17 @@ mark.flash {
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--bg) 35%, transparent);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.25s;
+  transition: opacity 0.25s, visibility 0s 0.25s;
 }
 .dropzone[data-on] {
   opacity: 1;
+  visibility: visible;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  transition: opacity 0.25s;
 }
 .dz-glass {
   display: grid;
@@ -1679,13 +1701,16 @@ mark.flash {
   translate: -50% 16px;
   scale: 0.9;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.25s, translate 0.5s var(--spring), scale 0.5s var(--spring);
+  transition: opacity 0.25s, translate 0.5s var(--spring), scale 0.5s var(--spring), visibility 0s 0.5s;
 }
 .toast[data-on] {
   translate: -50% 0;
   scale: 1;
   opacity: 1;
+  visibility: visible;
+  transition: opacity 0.25s, translate 0.5s var(--spring), scale 0.5s var(--spring);
 }
 .toast .t-ico {
   display: grid;
@@ -1762,6 +1787,7 @@ html[data-cursor="on"] * {
   inset: 0;
   z-index: 90;
   pointer-events: none;
+  contain: layout style;
 }
 .cursor-tile,
 .cursor-dot {

@@ -154,13 +154,17 @@
     };
   }
 
+  const RE_SPLIT_ZH = new RegExp(`^第([${NUM}]+)[章节回卷集部篇幕话][\\s　:：、.·\\-—]*(.*)$`);
+  const RE_SPLIT_EN = /^(?:chapter|ch\.?)\s*([0-9ivxlc]+)[\s:.\-—]*(.*)$/i;
+  const RE_SPLIT_NUM = /^\d+$/;
+
   /** "第12章 标题" → { no: "12", name: "标题" } */
   function splitTitle(t) {
-    const m = t.match(new RegExp(`^第([${NUM}]+)[章节回卷集部篇幕话][\\s　:：、.·\\-—]*(.*)$`));
+    const m = t.match(RE_SPLIT_ZH);
     if (m) return { no: m[1], name: m[2] || "" };
-    const e = t.match(/^(?:chapter|ch\.?)\s*([0-9ivxlc]+)[\s:.\-—]*(.*)$/i);
+    const e = t.match(RE_SPLIT_EN);
     if (e) return { no: e[1], name: e[2] || "" };
-    if (/^\d+$/.test(t)) return { no: t, name: "" };
+    if (RE_SPLIT_NUM.test(t)) return { no: t, name: "" };
     return { no: "", name: t };
   }
 
