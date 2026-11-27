@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="ink" data-tone="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#111111" />
+    <title>Reader</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='24' height='24' rx='7' fill='%23111' stroke='none'/%3E%3Cpath transform='translate(4 4) scale(.667)' d='M12 5v16M20 19a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4a5 5 0 0 0-4 2 5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4a5 5 0 0 1 4 2 5 5 0 0 1 4-2z'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="css/reader.css" />
+  </head>
+  <body data-view="library">
+    <div class="grain" aria-hidden="true"></div>
+
+    <!-- ───────── library ───────── -->
+    <main id="library" class="view">
+      <div class="aura" aria-hidden="true"><i></i><i></i><i></i></div>
+      <header class="lib-bar">
+        <div class="lib-mark liquid clear" data-lens="pill">
+          <span data-i="library"></span><span class="label" id="libCount">0</span>
+        </div>
+        <div class="lib-actions">
+          <button class="gbtn liquid clear" id="themeQuick" data-lens="btn" data-jelly="btn" data-goo data-goo-host aria-label="明暗">
+            <span class="swap" data-tone-icon><span data-i="moon"></span><span data-i="sun"></span></span>
+          </button>
+          <button class="gbtn liquid clear" id="importBtn" data-lens="btn" data-jelly="btn" data-goo data-goo-host aria-label="导入 TXT" data-i="plus"></button>
+        </div>
+      </header>
+      <section id="shelf" class="shelf" aria-label="书架"></section>
+      <button id="emptyDrop" class="empty-drop" aria-label="导入 TXT">
+        <span class="drop-glass liquid" data-lens="drop" data-jelly="card" data-i="file-plus"></span>
+        <span class="drop-hint label"><span data-i="upload"></span>.TXT</span>
+      </button>
+    </main>
+
+    <!-- ───────── reader ───────── -->
+    <main id="reader" class="view" data-mode="scroll">
+      <div id="scroller" class="scroller"><article id="flow" class="flow"></article></div>
+
+      <div id="pager" class="pager">
+        <div class="page-head label" id="pageHead"></div>
+        <div id="pageClip" class="page-clip"><article id="pages" class="pages"></article></div>
+        <div class="page-foot label"><span id="pageNo"></span></div>
+        <div class="zone z-prev" data-cursor="prev"></div>
+        <div class="zone z-mid"></div>
+        <div class="zone z-next" data-cursor="next"></div>
+      </div>
+
+      <header class="rd-top" id="rdTop">
+        <button class="gbtn liquid clear" id="backBtn" data-lens="btn" data-jelly="btn" data-goo data-goo-host aria-label="书架" data-i="chevron-left"></button>
+        <div class="rd-title liquid clear" data-lens="pill" data-jelly="pill" id="rdTitle">
+          <span class="rd-no label" id="rdNo"></span><span class="rd-name" id="rdName"></span>
+        </div>
+        <nav class="pill liquid clear" id="tools" data-lens="pill" data-jelly="pill" data-goo-host aria-label="工具">
+          <span class="lens" data-goo aria-hidden="true"></span>
+          <button class="tb" data-act="toc" aria-label="目录" data-i="table-of-contents"></button>
+          <button class="tb" data-act="search" aria-label="搜索" data-i="search"></button>
+          <button class="tb" data-act="mark" aria-label="书签" data-i="bookmark"></button>
+          <button class="tb" data-act="typo" aria-label="排版" data-i="a-large-small"></button>
+          <button class="tb hide-sm" data-act="full" aria-label="全屏">
+            <span class="swap" data-full-icon><span data-i="maximize-2"></span><span data-i="minimize-2"></span></span>
+          </button>
+        </nav>
+      </header>
+
+      <div class="rd-bottom" id="rdBottom">
+      <footer class="pill liquid clear" id="bar" data-lens="pill" data-jelly="pill" data-goo-host>
+        <span class="lens" data-goo aria-hidden="true"></span>
+        <button class="tb" data-act="prev" aria-label="上一章" data-i="skip-back"></button>
+        <div class="slider prog" id="progress" data-cursor="drag" role="slider" tabindex="0" aria-label="进度">
+          <div class="track"><div class="fill"></div></div>
+          <div class="thumb liquid" data-lens="thumb"></div>
+          <div class="bubble"></div>
+        </div>
+        <button class="tb" data-act="next" aria-label="下一章" data-i="skip-forward"></button>
+        <span class="pct label" id="pct">0%</span>
+        <button class="tb" data-act="tts" aria-label="朗读">
+          <span class="swap" data-tts-icon><span data-i="headphones"></span><span data-i="pause"></span></span>
+        </button>
+      </footer>
+      </div>
+
+      <div class="scrim" id="scrim"></div>
+
+      <!-- contents & bookmarks -->
+      <aside class="drawer panel" id="toc" aria-label="目录">
+        <div class="glass liquid" data-lens="panel"></div>
+        <div class="drawer-in">
+          <div class="book-head" id="bookHead"></div>
+          <div class="drawer-bar">
+            <div class="seg liquid clear" id="tocTabs" data-lens="seg">
+              <span class="seg-lens" aria-hidden="true"></span>
+              <button data-tab="list" aria-label="目录" aria-selected="true" data-i="table-of-contents"></button>
+              <button data-tab="marks" aria-label="书签" aria-selected="false"><span data-i="bookmark"></span><span class="badge label" id="markCount"></span></button>
+            </div>
+            <span class="flex"></span>
+            <button class="gbtn sm liquid clear" id="locate" data-lens="sm" data-goo aria-label="定位当前章" data-i="locate-fixed"></button>
+            <button class="gbtn sm liquid clear" id="reverse" data-lens="sm" data-goo aria-label="倒序" data-i="arrow-down-up"></button>
+          </div>
+          <div class="lists" data-tab="list">
+            <div class="toc-list" id="tocList"></div>
+            <div class="marks-list" id="marksList"></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- full-text search -->
+      <section class="sheet panel" id="search" aria-label="搜索">
+        <div class="glass liquid" data-lens="panel"></div>
+        <div class="sheet-in">
+          <label class="search-field">
+            <span data-i="text-search"></span>
+            <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="搜索全文" />
+            <span class="q-count label" id="qCount"></span>
+            <button class="q-clear" id="qClear" aria-label="清空" data-i="x"></button>
+          </label>
+          <div class="results" id="results"></div>
+        </div>
+      </section>
+
+      <!-- typography -->
+      <div class="card panel" id="typo" aria-label="排版">
+        <div class="glass liquid" data-lens="panel"></div>
+        <div class="card-in">
+          <div class="row" data-key="fs"><span class="row-ico" data-i="a-large-small"></span><div class="slider" data-cursor="drag"><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb"></div></div><span class="val label"></span></div>
+          <div class="row" data-key="lh"><span class="row-ico" data-i="move-vertical"></span><div class="slider" data-cursor="drag"><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb"></div></div><span class="val label"></span></div>
+          <div class="row" data-key="pg"><span class="row-ico" data-i="pilcrow"></span><div class="slider" data-cursor="drag"><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb"></div></div><span class="val label"></span></div>
+          <div class="row" data-key="mw"><span class="row-ico" data-i="move-horizontal"></span><div class="slider" data-cursor="drag"><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb"></div></div><span class="val label"></span></div>
+          <div class="hr"></div>
+          <div class="swatches fonts" id="fonts">
+            <button data-font="sans" aria-label="黑体">文</button>
+            <button data-font="serif" aria-label="宋体">文</button>
+            <button data-font="kai" aria-label="楷体">文</button>
+            <button class="ind" id="indentBtn" aria-label="首行缩进" data-i="list-indent-increase"></button>
+          </div>
+          <div class="swatches themes" id="themes"></div>
+          <div class="hr"></div>
+          <div class="row tail">
+            <div class="seg liquid clear" id="modeSeg" data-lens="seg">
+              <span class="seg-lens" aria-hidden="true"></span>
+              <button data-mode="scroll" aria-label="滚动" data-i="scroll-text"></button>
+              <button data-mode="page" aria-label="翻页" data-i="book-open"></button>
+            </div>
+            <span class="flex"></span>
+            <button class="gbtn sm liquid clear" id="resetTypo" data-lens="sm" data-goo aria-label="恢复默认" data-i="rotate-ccw"></button>
+          </div>
+          <div class="row" data-key="rate"><span class="row-ico" data-i="gauge"></span><div class="slider" data-cursor="drag"><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb"></div></div><span class="val label"></span></div>
+        </div>
+      </div>
+    </main>
+
+    <div class="dropzone" id="dropzone" aria-hidden="true">
+      <div class="dz-glass liquid" data-lens="drop"><span data-i="upload"></span></div>
+    </div>
+    <div class="toast liquid" id="toast" data-lens="pill" role="status"></div>
+    <div class="route-curtain" id="curtain" aria-hidden="true"></div>
+    <input type="file" id="file" accept=".txt,text/plain" multiple hidden />
+
+    <script src="vendor/d3-contour.min.js"></script>
+    <script src="js/icons.js"></script>
+    <script src="js/glass.js"></script>
+    <script src="js/parser.js"></script>
+    <script src="js/store.js"></script>
+    <script src="js/cursor.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>
