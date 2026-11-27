@@ -134,7 +134,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   transition: background-color 0.5s, color 0.5s;
-  overscroll-behavior: none;
+  overscroll-behavior-y: none;
 }
 body[data-view="reader"] {
   overflow: hidden;
@@ -418,6 +418,8 @@ html[data-tone="light"] .liquid.clear {
   border-radius: 999px;
   transform: translate(-50%, -50%);
   background: #fff;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow:
     0 0 0 0.5px rgba(0, 0, 0, 0.18),
     0 2px 6px rgba(0, 0, 0, 0.28);
@@ -431,10 +433,17 @@ html[data-tone="light"] .liquid.clear {
 .slider .thumb.liquid:not([data-active])::after {
   opacity: 0;
 }
+.slider .thumb.liquid[data-merged]:not([data-active]) {
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, calc(0.18 * (1 - var(--k, 1)))),
+    0 2px 6px rgba(0, 0, 0, calc(0.28 * (1 - var(--k, 1))));
+}
 .slider .thumb.liquid[data-active] {
   width: 46px;
   height: 30px;
   background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(0.4px) saturate(140%) brightness(1.08);
+  -webkit-backdrop-filter: blur(0.4px) saturate(140%) brightness(1.08);
   box-shadow:
     0 0 0 0.5px rgba(0, 0, 0, 0.3),
     inset 0 0 10px rgba(255, 255, 255, 0.12),
@@ -841,7 +850,7 @@ html:not([data-empty]) .empty-drop {
   inset: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
   overflow-anchor: none;
   scrollbar-width: thin;
   scrollbar-color: var(--hair) transparent;
@@ -1072,16 +1081,8 @@ mark.flash {
 #tools {
   justify-self: end;
 }
-.rd-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 40px;
-  max-width: min(40vw, 520px);
-  padding: 0 18px;
-  border-radius: 999px;
-  color: var(--fg);
-  font-size: 13.5px;
+.rd-spacer {
+  pointer-events: none;
 }
 .rd-no {
   color: var(--dim);
@@ -1094,6 +1095,237 @@ mark.flash {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ---------- dynamic island (top center pill: chapter · live TTS · notices · search) ---------- */
+.island {
+  position: fixed;
+  top: 21px;
+  left: 50%;
+  z-index: 52;
+  translate: -50% 0;
+  color: var(--fg);
+  pointer-events: none;
+  transition: top 0.45s var(--spring-soft), translate 0.55s var(--spring-soft), opacity 0.35s;
+}
+.island[data-hidden] {
+  translate: -50% calc(-100% - 48px);
+}
+.island[data-state="search"] {
+  top: 14px;
+}
+.island[data-state="tts"] {
+  top: 16px;
+}
+.island-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-width: min(40vw, 480px);
+  max-height: min(76vh, 720px);
+  border-radius: 20px;
+  overflow: hidden;
+  pointer-events: auto;
+  transition:
+    width 0.48s var(--spring-soft),
+    height 0.48s var(--spring-soft),
+    border-radius 0.44s var(--spring-soft),
+    max-width 0.44s var(--spring-soft);
+}
+.island[data-state="search"] .island-shell {
+  width: min(620px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  border-radius: 26px;
+}
+.island[data-state="tts"] .island-shell {
+  max-width: min(440px, calc(100vw - 24px));
+  border-radius: 24px;
+}
+.island[data-state="notice"] .island-shell {
+  max-width: min(420px, calc(100vw - 32px));
+  border-radius: 22px;
+}
+.island-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transition: background-color 0.35s;
+}
+.island[data-state="search"] .island-glass.liquid,
+.island[data-state="tts"] .island-glass.liquid {
+  background: var(--panel);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+}
+.island-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+}
+.island-compact,
+.island-notice,
+.island-tts,
+.island-search {
+  display: none;
+}
+.island[data-state="compact"] .island-compact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 18px;
+  font-size: 13.5px;
+  color: var(--fg);
+  max-width: 100%;
+  animation: isl-in 0.32s var(--out) both;
+}
+.island[data-state="notice"] .island-notice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 18px 0 14px;
+  font-size: 13px;
+  color: var(--fg);
+  white-space: nowrap;
+  animation: isl-in 0.32s var(--out) both;
+}
+.island-notice .ico {
+  width: 16px;
+  height: 16px;
+  color: var(--ui);
+}
+.island[data-state="tts"] .island-tts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 50px;
+  padding: 0 8px 0 16px;
+  animation: isl-in 0.32s var(--out) both;
+}
+.isl-tts-collapse {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  height: 100%;
+}
+.isl-tts-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.isl-tts-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+}
+.isl-tts-sub {
+  font-size: 10.5px;
+  color: var(--dim);
+}
+.isl-chip {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--fg);
+  font-size: 11.5px;
+  transition: background-color 0.2s, scale 0.3s var(--spring);
+  flex: none;
+}
+.isl-chip:hover {
+  background: var(--lens-bg);
+}
+.isl-chip:active {
+  scale: 0.94;
+}
+.isl-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--dim);
+  transition: background-color 0.2s, color 0.2s;
+  flex: none;
+}
+.isl-close:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.isl-close .ico {
+  width: 16px;
+  height: 16px;
+}
+.island[data-state="search"] .island-search {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  max-height: min(76vh, 720px);
+  animation: isl-in 0.28s var(--out) both;
+}
+.isl-wave {
+  display: none;
+  align-items: center;
+  gap: 2.5px;
+  height: 14px;
+  flex: none;
+}
+.island[data-tts="on"] .island-compact .isl-wave,
+.isl-wave.on {
+  display: inline-flex;
+}
+.isl-wave i {
+  display: block;
+  width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ui);
+  transform-origin: center;
+  animation: isl-bar 0.9s ease-in-out infinite;
+}
+.isl-wave i:nth-child(1) { height: 55%; animation-delay: 0s; }
+.isl-wave i:nth-child(2) { height: 100%; animation-delay: 0.2s; }
+.isl-wave i:nth-child(3) { height: 70%; animation-delay: 0.4s; }
+.isl-dot {
+  display: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mark);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--mark) 60%, transparent);
+  flex: none;
+}
+.island[data-marked="on"] .isl-dot {
+  display: block;
+}
+@keyframes isl-bar {
+  0%, 100% { transform: scaleY(0.38); opacity: 0.65; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+@keyframes isl-in {
+  from { opacity: 0; filter: blur(4px); scale: 0.96; }
+}
+
+@media (max-width: 1120px) {
+  #reader[data-island="search"] .rd-top {
+    opacity: 0;
+    pointer-events: none;
+  }
+  #reader[data-island="search"] .rd-top > * {
+    pointer-events: none;
+  }
 }
 .rd-bottom {
   position: fixed;
@@ -1416,42 +1648,15 @@ mark.flash {
   stroke-width: 1.2;
 }
 
-/* search sheet */
-.sheet {
-  top: 12px;
-  left: 50%;
-  width: min(680px, calc(100vw - 24px));
-  max-height: min(78vh, 760px);
-  border-radius: 26px;
-  translate: -50% -14px;
-  scale: 0.96;
-  opacity: 0;
-  visibility: hidden;
-  transform-origin: 50% 0;
-  transition: opacity 0.2s, scale 0.45s var(--spring), translate 0.45s var(--spring), visibility 0s 0.45s;
-  display: flex;
-}
-.sheet[data-open] {
-  translate: -50% 0;
-  scale: 1;
-  opacity: 1;
-  visibility: visible;
-  transition: opacity 0.18s, scale 0.45s var(--spring), translate 0.45s var(--spring);
-}
-.sheet-in {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  min-height: 0;
-}
+/* search inside dynamic island */
 .search-field {
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 60px;
+  height: 54px;
   padding: 0 14px 0 20px;
   color: var(--dim);
+  flex: none;
 }
 .search-field input {
   flex: 1;
@@ -1462,7 +1667,10 @@ mark.flash {
   background: none;
   color: var(--fg);
   font: inherit;
-  font-size: 17px;
+  font-size: 16.5px;
+}
+.search-field input::placeholder {
+  color: var(--faint);
 }
 .search-field input::-webkit-search-cancel-button {
   display: none;
@@ -2026,8 +2234,14 @@ html[data-cursor-press] .cursor-tile[data-mode="drag"] {
     left: 12px;
     right: 12px;
   }
-  .rd-title {
+  .rd-spacer {
     display: none;
+  }
+  .island[data-state="compact"]:not([data-tts="on"]) {
+    display: none;
+  }
+  .island {
+    top: 14px;
   }
   .hide-sm {
     display: none;
@@ -2069,7 +2283,8 @@ html[data-ua="safari"] .cursor-union {
   .aura i,
   .drop-glass .ico,
   .dz-glass .ico,
-  .book {
+  .book,
+  .isl-wave i {
     animation: none;
   }
   .go,
@@ -2081,6 +2296,7 @@ html[data-ua="safari"] .cursor-union {
 /* reading bars sit over running text: a little more of the page colour in the glass keeps the
    controls legible while the rim still bends the lines passing under it */
 #reader .rd-top .liquid.clear,
+#reader .island:is([data-state="compact"], [data-state="notice"]) .island-glass.liquid.clear,
 #reader #bar {
   background: color-mix(in srgb, var(--bg) 40%, transparent);
 }

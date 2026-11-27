@@ -148,9 +148,9 @@
     };
     const resolve = (el) => {
       if (!el) return setMode("default");
-      if (document.querySelector("[data-dragging='true']")) return setMode("drag");
+      if (document.querySelector("[data-dragging='true']")) return setMode("hidden");
       // over a goo host the cursor stays a plain drop, so it can melt into the control — unless a
-      // [data-cursor] inside that host asks for its own shape (the slider in the bottom bar)
+      // [data-cursor] inside that host asks for its own shape
       const h = el.closest("[data-cursor]:not(html)");
       const gh = el.closest("[data-goo-host]");
       if (h && h.dataset.cursor in SHAPES && (!gh || gh.contains(h))) return setMode(h.dataset.cursor);
@@ -219,6 +219,7 @@
       const candidates = document.querySelectorAll("[data-goo]");
       for (let i = 0; i < candidates.length; i++) {
         const el = candidates[i];
+        if (el.hasAttribute("data-active")) continue;
         if (el.style.opacity && parseFloat(el.style.opacity) < 0.5) continue;
         if (el.closest("[data-hidden]")) continue;
         const r = el.getBoundingClientRect();
@@ -230,7 +231,7 @@
         const gap = sdBox(me.cx, me.cy, b) - minHalf;
         if (gap < BLEND && (!best || gap < best.gap)) best = { el, b, gap };
       }
-      if (!best && merged && kNow >= 0.01 && merged.hasAttribute("data-goo") && merged.isConnected) {
+      if (!best && merged && kNow >= 0.01 && merged.hasAttribute("data-goo") && !merged.hasAttribute("data-active") && merged.isConnected) {
         const r = merged.getBoundingClientRect();
         if (r.width) {
           const b = boxFromRect(merged, r);
@@ -241,11 +242,13 @@
       if (best && merged !== best.el) {
         // Read computed style now during read phase before writes begin
         const cs = getComputedStyle(best.el);
-        best.bg = best.el.classList.contains("liquid")
+        const isThumb = best.el.classList.contains("thumb");
+        best.bg = best.el.classList.contains("liquid") && !isThumb
           ? `linear-gradient(180deg, rgba(255,255,255,0.1), rgba(255,255,255,0.06)), ${cs.backgroundColor}`
           : cs.backgroundColor;
         const bf = cs.backdropFilter.replace(/url\([^)]*\)\s*/g, "").trim();
-        best.bf = bf && bf !== "none" ? bf : "none";
+        best.bf = !isThumb && bf && bf !== "none" ? bf : "none";
+        best.useScale = !!best.el.style.transform || cs.transform !== "none";
       }
       return best;
     };
@@ -268,7 +271,7 @@
         const dx = pos.x - best.b.cx, dy = pos.y - best.b.cy;
         const side = Math.abs(dx) / best.b.hw > Math.abs(dy) / best.b.hh;
         const sq = side ? [1.015, 0.993] : [0.995, 1.02];
-        const prop = merged.style.transform ? "scale" : "transform";
+        const prop = best.useScale ? "scale" : "transform";
         const at = (x, y) => (prop === "scale" ? `${x} ${y}` : `scale(${x}, ${y})`);
         merged.animate([{ [prop]: at(1, 1) }, { [prop]: at(sq[0], sq[1]), offset: 0.4 }, { [prop]: at(1, 1) }], {
           duration: 520,
@@ -413,10 +416,12 @@
       if (!raf) raf = requestAnimationFrame(loop);
     };
 
+    let pointerInside = false;
     addEventListener(
       "pointermove",
       (e) => {
         if (e.pointerType !== "mouse") return;
+        pointerInside = true;
         target.x = e.clientX;
         target.y = e.clientY;
         if (mode === "hidden") {
@@ -428,11 +433,23 @@
       },
       { passive: true },
     );
-    addEventListener("pointerdown", () => root.setAttribute("data-cursor-press", ""));
-    addEventListener("pointerup", () => root.removeAttribute("data-cursor-press"));
-    root.addEventListener("pointerleave", () => setMode("hidden"));
+    addEventListener("pointerdown", (e) => {
+      root.setAttribute("data-cursor-press", "");
+      if (e.target && e.target.closest && e.target.closest(".slider")) {
+        setMode("hidden");
+        unmerge();
+      }
+    });
+    addEventListener("pointerup", () => {
+      root.removeAttribute("data-cursor-press");
+      if (pointerInside && mode === "hidden") requestAnimationFrame(() => { reread(); kick(); });
+    });
+    root.addEventListener("pointerleave", () => {
+      pointerInside = false;
+      setMode("hidden");
+    });
     const reread = () => {
-      if (mode === "hidden") return;
+      if (!pointerInside) return;
       resolve(document.elementFromPoint(target.x, target.y));
       if (merged) kick();
     };
@@ -440,7 +457,7 @@
     document.addEventListener(
       "scroll",
       () => {
-        if (mode === "hidden" || scrollRaf) return;
+        if (!pointerInside || scrollRaf) return;
         scrollRaf = requestAnimationFrame(() => {
           scrollRaf = 0;
           reread();

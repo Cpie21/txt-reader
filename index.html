@@ -48,9 +48,7 @@
 
       <header class="rd-top" id="rdTop">
         <button class="gbtn liquid clear" id="backBtn" data-lens="btn" data-jelly="btn" data-goo data-goo-host aria-label="书架" data-i="chevron-left"></button>
-        <div class="rd-title liquid clear" data-lens="pill" data-jelly="pill" id="rdTitle">
-          <span class="rd-no label" id="rdNo"></span><span class="rd-name" id="rdName"></span>
-        </div>
+        <span class="rd-spacer" aria-hidden="true"></span>
         <nav class="pill liquid clear" id="tools" data-lens="pill" data-jelly="pill" data-goo-host aria-label="工具">
           <span class="lens" data-goo aria-hidden="true"></span>
           <button class="tb" data-act="toc" aria-label="目录" data-i="table-of-contents"></button>
@@ -67,9 +65,9 @@
       <footer class="pill liquid clear" id="bar" data-lens="pill" data-jelly="pill" data-goo-host>
         <span class="lens" data-goo aria-hidden="true"></span>
         <button class="tb" data-act="prev" aria-label="上一章" data-i="skip-back"></button>
-        <div class="slider prog" id="progress" data-cursor="drag" role="slider" tabindex="0" aria-label="进度">
+        <div class="slider prog" id="progress" data-goo-host role="slider" tabindex="0" aria-label="进度">
           <div class="track"><div class="fill"></div></div>
-          <div class="thumb liquid" data-lens="thumb"></div>
+          <div class="thumb liquid" data-lens="thumb" data-goo data-goo-match></div>
           <div class="bubble"></div>
         </div>
         <button class="tb" data-act="next" aria-label="下一章" data-i="skip-forward"></button>
@@ -81,6 +79,42 @@
       </div>
 
       <div class="scrim" id="scrim"></div>
+
+      <!-- dynamic island: compact chapter pill · live TTS activity · transient status · full-text search -->
+      <section class="island" id="island" data-state="compact" aria-label="章节与搜索">
+        <div class="island-shell" id="islandShell" data-jelly="pill">
+          <div class="island-glass liquid clear" id="islandGlass" data-lens="pill"></div>
+          <div class="island-body">
+            <button class="island-compact" id="islandCompact" type="button" aria-label="当前章节">
+              <span class="isl-wave" id="islWave" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="rd-no label" id="rdNo"></span>
+              <span class="rd-name" id="rdName"></span>
+              <span class="isl-dot" id="islDot" aria-hidden="true"></span>
+            </button>
+            <div class="island-notice" id="islandNotice" role="status" aria-live="polite"></div>
+            <div class="island-tts" id="islandTts">
+              <button class="isl-tts-collapse" id="islTtsCollapse" type="button" aria-label="收起朗读">
+                <span class="isl-wave on" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="isl-tts-meta">
+                  <span class="isl-tts-title" id="islTtsTitle"></span>
+                  <span class="isl-tts-sub label" id="islTtsSub"></span>
+                </span>
+              </button>
+              <button class="isl-chip label" id="islRate" type="button" aria-label="切换语速">1.0×</button>
+              <button class="isl-close" id="islTtsStop" type="button" aria-label="停止朗读" data-i="x"></button>
+            </div>
+            <div class="island-search" id="search" role="search" aria-label="搜索">
+              <label class="search-field">
+                <span data-i="text-search"></span>
+                <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="搜索全文…" aria-label="搜索全文" />
+                <span class="q-count label" id="qCount"></span>
+                <button class="q-clear" id="qClear" type="button" aria-label="清空" data-i="x"></button>
+              </label>
+              <div class="results" id="results"></div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <!-- contents & bookmarks -->
       <aside class="drawer panel" id="toc" aria-label="目录">
@@ -104,28 +138,14 @@
         </div>
       </aside>
 
-      <!-- full-text search -->
-      <section class="sheet panel" id="search" aria-label="搜索">
-        <div class="glass liquid" data-lens="panel"></div>
-        <div class="sheet-in">
-          <label class="search-field">
-            <span data-i="text-search"></span>
-            <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="搜索全文" />
-            <span class="q-count label" id="qCount"></span>
-            <button class="q-clear" id="qClear" aria-label="清空" data-i="x"></button>
-          </label>
-          <div class="results" id="results"></div>
-        </div>
-      </section>
-
       <!-- typography -->
       <div class="card panel" id="typo" aria-label="排版">
         <div class="glass liquid" data-lens="panel"></div>
         <div class="card-in">
-          <div class="row" data-key="fs"><span class="row-ico" data-i="a-large-small"></span><div class="slider" data-cursor="drag"><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb"></div></div><span class="val label"></span></div>
-          <div class="row" data-key="lh"><span class="row-ico" data-i="move-vertical"></span><div class="slider" data-cursor="drag"><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb"></div></div><span class="val label"></span></div>
-          <div class="row" data-key="pg"><span class="row-ico" data-i="pilcrow"></span><div class="slider" data-cursor="drag"><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb"></div></div><span class="val label"></span></div>
-          <div class="row" data-key="mw"><span class="row-ico" data-i="move-horizontal"></span><div class="slider" data-cursor="drag"><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb"></div></div><span class="val label"></span></div>
+          <div class="row" data-key="fs"><span class="row-ico" data-i="a-large-small"></span><div class="slider" data-goo-host><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb" data-goo data-goo-match></div></div><span class="val label"></span></div>
+          <div class="row" data-key="lh"><span class="row-ico" data-i="move-vertical"></span><div class="slider" data-goo-host><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb" data-goo data-goo-match></div></div><span class="val label"></span></div>
+          <div class="row" data-key="pg"><span class="row-ico" data-i="pilcrow"></span><div class="slider" data-goo-host><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb" data-goo data-goo-match></div></div><span class="val label"></span></div>
+          <div class="row" data-key="mw"><span class="row-ico" data-i="move-horizontal"></span><div class="slider" data-goo-host><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb" data-goo data-goo-match></div></div><span class="val label"></span></div>
           <div class="hr"></div>
           <div class="swatches fonts" id="fonts">
             <button data-font="sans" aria-label="黑体">文</button>
@@ -144,7 +164,7 @@
             <span class="flex"></span>
             <button class="gbtn sm liquid clear" id="resetTypo" data-lens="sm" data-goo aria-label="恢复默认" data-i="rotate-ccw"></button>
           </div>
-          <div class="row" data-key="rate"><span class="row-ico" data-i="gauge"></span><div class="slider" data-cursor="drag"><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb"></div></div><span class="val label"></span></div>
+          <div class="row" data-key="rate"><span class="row-ico" data-i="gauge"></span><div class="slider" data-goo-host><div class="track"><div class="fill"></div></div><div class="thumb liquid" data-lens="thumb" data-goo data-goo-match></div></div><span class="val label"></span></div>
         </div>
       </div>
     </main>

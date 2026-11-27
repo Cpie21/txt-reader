@@ -53,6 +53,7 @@
     if (root.matches && root.matches("[data-lens]")) els.push(root);
     const items = [];
     for (const el of els) {
+      if (el.classList.contains("thumb") && !el.hasAttribute("data-active")) continue;
       if (!el._lg || el.dataset.liquid !== "on") items.push({ el, opts: LENS[el.dataset.lens] || LENS.btn });
     }
     if (items.length) LG.liquidBatch(items);
@@ -239,6 +240,17 @@
       }
       kick();
     };
+    const applyThumbGlass = (on) => {
+      if (!LG.liquidSupported()) return;
+      if (on) {
+        const id = LG.ensureFilter(46, 30, 15, 12, 18);
+        thumb.style.backdropFilter = `url(#${id}) blur(0.4px) saturate(140%) brightness(1.08)`;
+        thumb.dataset.liquid = "on";
+      } else {
+        thumb.style.backdropFilter = "";
+        delete thumb.dataset.liquid;
+      }
+    };
     el.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
@@ -249,8 +261,10 @@
       measure();
       el.dataset.dragging = "true";
       thumb.setAttribute("data-active", "");
+      applyThumbGlass(true);
       o.onStart && o.onStart(v);
       move(e);
+      dispatchEvent(new Event("cursor-reread"));
     });
     el.addEventListener("pointermove", (e) => { if (drag) { moved = true; move(e); } });
     const end = () => {
@@ -258,6 +272,7 @@
       drag = false;
       delete el.dataset.dragging;
       thumb.removeAttribute("data-active");
+      applyThumbGlass(false);
       X.target = frac(v) * w;
       kick();
       o.onChange && o.onChange(v);
@@ -767,21 +782,56 @@
   };
   $("#pager").addEventListener("pointerup", endSwipe);
   $("#pager").addEventListener("pointercancel", endSwipe);
-  // wheel / trackpad: one turn per gesture
-  let wheelAcc = 0, lastWheel = 0, gestureTurned = false;
+  // wheel / trackpad: supports continuous two-finger swiping without locking out during inertia,
+  // while keeping single flicks to 1 page and allowing native horizontal swipe-right back on page 1
+  let wheelAcc = 0, lastWheel = 0, lastTurnTime = 0, lastDir = 0;
+  let wheelLocked = false, prevAbs = 0, risingCount = 0, steadyAcc = 0;
   $("#pager").addEventListener(
     "wheel",
     (e) => {
+      const isHoriz = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      const d = isHoriz ? e.deltaX : e.deltaY;
+      // At the very beginning of the book, don't block macOS two-finger swipe-right browser navigation
+      if (isHoriz && d < 0 && R.ch === 0 && R.page === 0) return;
       e.preventDefault();
+      const abs = Math.abs(d);
+      const dir = d > 0 ? 1 : d < 0 ? -1 : 0;
+      if (!dir) return;
       const now = performance.now();
-      if (now - lastWheel > 180) { gestureTurned = false; wheelAcc = 0; }
+      const gap = now - lastWheel;
       lastWheel = now;
-      if (gestureTurned) return;
-      wheelAcc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      if (Math.abs(wheelAcc) > 28) {
-        turn(wheelAcc > 0 ? 1 : -1);
-        gestureTurned = true;
+      if (gap > 140 || dir !== lastDir) {
+        wheelLocked = false;
+        wheelAcc = 0;
+        prevAbs = 0;
+        risingCount = 0;
+        steadyAcc = 0;
+        lastDir = dir;
       }
+      if (!wheelLocked) {
+        wheelAcc += d;
+        if (Math.abs(wheelAcc) >= 28) {
+          turn(wheelAcc > 0 ? 1 : -1);
+          wheelLocked = true;
+          lastTurnTime = now;
+          wheelAcc = 0;
+          steadyAcc = 0;
+          risingCount = 0;
+        }
+      } else {
+        // Detect either a fresh re-accelerating swipe during decaying inertia OR sustained continuous dragging
+        if (abs > prevAbs + 2) risingCount++;
+        else if (abs < prevAbs) risingCount = 0;
+        if (abs >= 4 && abs >= prevAbs * 0.85) steadyAcc += abs;
+        else if (abs < prevAbs * 0.7) steadyAcc = 0;
+        if ((now - lastTurnTime > 240 && risingCount >= 2 && abs >= 10) || (now - lastTurnTime > 300 && steadyAcc >= 140)) {
+          turn(dir);
+          lastTurnTime = now;
+          steadyAcc = 0;
+          risingCount = 0;
+        }
+      }
+      prevAbs = abs;
     },
     { passive: false },
   );
@@ -876,11 +926,121 @@
     updateMarkBtn(ch);
   }
 
+  /* ---------- dynamic island (compact · notice · tts · search) ---------- */
+  const island = $("#island");
+  const islandShell = $("#islandShell");
+  const islandGlass = $("#islandGlass");
+  const islandCompact = $("#islandCompact");
+  const islandNoticeEl = $("#islandNotice");
+  const islTtsTitle = $("#islTtsTitle");
+  const islTtsSub = $("#islTtsSub");
+  const islRate = $("#islRate");
+  const islTtsStop = $("#islTtsStop");
+  const islTtsCollapse = $("#islTtsCollapse");
+  let islandState = "compact";
+  let islandMorphT = 0;
+  let islandNoticeT = 0;
+
+  function syncIslandGlass(mode) {
+    const isPanel = mode === "search" || mode === "tts";
+    islandGlass.classList.toggle("clear", !isPanel);
+    const wantLens = isPanel ? "panel" : "pill";
+    if (islandGlass.dataset.lens !== wantLens) {
+      islandGlass.dataset.lens = wantLens;
+      if (islandGlass._lg) {
+        islandGlass._lg();
+        islandGlass._lg = null;
+      }
+    }
+    glassify(islandGlass);
+    if (islandGlass._lg && islandGlass._lg.update) islandGlass._lg.update();
+  }
+
+  function setIsland(next, { instant } = {}) {
+    if (next === islandState && !instant) return;
+    clearTimeout(islandMorphT);
+    const prev = islandState;
+    const w0 = islandShell.offsetWidth;
+    const h0 = islandShell.offsetHeight;
+    islandState = next;
+    island.dataset.state = next;
+    reader.dataset.island = next;
+    if (next !== "compact") island.removeAttribute("data-hidden");
+    else if (R.barsShown === false) island.setAttribute("data-hidden", "");
+    if (islandShell._jelly) islandShell._jelly.setGain(next === "compact" || next === "notice" ? 1 : 0);
+
+    const isPanel = next === "search" || next === "tts";
+    islandGlass.classList.toggle("clear", !isPanel);
+
+    if (!instant && !reduced && w0 > 0 && h0 > 0 && prev !== next) {
+      islandShell.style.transition = "none";
+      islandShell.style.width = "";
+      islandShell.style.height = "";
+      const w1 = islandShell.offsetWidth;
+      const h1 = islandShell.offsetHeight;
+      islandShell.style.width = w0 + "px";
+      islandShell.style.height = h0 + "px";
+      void islandShell.offsetWidth;
+      islandShell.style.transition = "";
+      islandShell.style.width = w1 + "px";
+      islandShell.style.height = h1 + "px";
+      islandMorphT = setTimeout(() => {
+        islandShell.style.width = "";
+        islandShell.style.height = "";
+        syncIslandGlass(islandState);
+        LG.refreshJellies();
+      }, 480);
+    } else {
+      islandShell.style.width = "";
+      islandShell.style.height = "";
+      syncIslandGlass(next);
+    }
+  }
+
+  function islandNotice(ico, text) {
+    if (!R.book || document.body.dataset.view !== "reader") return toast(ico, text);
+    if (islandState === "search" || islandState === "tts") return;
+    clearTimeout(islandNoticeT);
+    islandNoticeEl.innerHTML = (ico ? icon(ico) : "") + `<span>${esc(text)}</span>`;
+    $$(".ico", islandNoticeEl).forEach(playIcon);
+    setIsland("notice");
+    islandNoticeT = setTimeout(() => {
+      if (islandState === "notice") setIsland("compact");
+    }, 1800);
+  }
+
+  islandCompact.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (!R.book) return;
+    if (T.on) openPanel("tts");
+    else openPanel("toc");
+  });
+  islTtsCollapse.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closePanel();
+  });
+  const TTS_RATES = [0.8, 1.0, 1.2, 1.5, 1.8, 2.0];
+  islRate.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const idx = TTS_RATES.findIndex((r) => r > S.rate + 0.01);
+    S.rate = TTS_RATES[idx >= 0 ? idx : 0];
+    saveSettings();
+    syncTypo();
+    islRate.textContent = RANGES.rate.fmt(S.rate);
+    if (T.on) ttsRestart();
+  });
+  islTtsStop.addEventListener("click", (e) => {
+    e.stopPropagation();
+    ttsStop();
+    closePanel();
+  });
+
   function setBars(show) {
     if (R.barsShown === show) return;
     R.barsShown = show;
     $("#rdTop").toggleAttribute("data-hidden", !show);
     $("#rdBottom").toggleAttribute("data-hidden", !show);
+    island.toggleAttribute("data-hidden", !show && islandState === "compact");
   }
   reader.addEventListener("pointermove", (e) => {
     if (e.pointerType !== "mouse" || !R.book) return;
@@ -958,8 +1118,8 @@
   }
   document.addEventListener("fullscreenchange", () => $("[data-full-icon]").toggleAttribute("data-on", !!document.fullscreenElement));
 
-  /* ---------- panels ---------- */
-  const panels = { toc: $("#toc"), search: $("#search"), typo: $("#typo") };
+  /* ---------- panels (toc · typo · island:search · island:tts) ---------- */
+  const panels = { toc: $("#toc"), search: island, tts: island, typo: $("#typo") };
   const scrim = $("#scrim");
   let openName = null;
   function togglePanel(name) {
@@ -970,9 +1130,6 @@
     if (!R.book) return;
     closePanel();
     openName = name;
-    panels[name].setAttribute("data-open", "");
-    glassify(panels[name]);
-    jellyify(panels[name]);
     scrim.dataset.on = name;
     const btn = $(`#tools [data-act="${name}"]`);
     if (btn) {
@@ -980,27 +1137,40 @@
       tools.rest(btn);
     }
     setBars(true);
-    if (name === "toc") {
-      if (tocDirty) buildToc();
-      tocTabs.refresh();
-      markTocCurrent(true);
-    } else if (name === "search") {
-      setTimeout(() => { q.focus(); q.select(); }, 60);
-    } else if (name === "typo") {
-      syncTypo();
-      modeSeg.refresh();
+    if (name === "search" || name === "tts") {
+      clearTimeout(islandNoticeT);
+      if (name === "tts") syncIslandTts();
+      setIsland(name);
+      if (name === "search") setTimeout(() => { q.focus(); q.select(); }, 90);
+    } else {
+      panels[name].setAttribute("data-open", "");
+      glassify(panels[name]);
+      jellyify(panels[name]);
+      if (name === "toc") {
+        if (tocDirty) buildToc();
+        tocTabs.refresh();
+        markTocCurrent(true);
+      } else if (name === "typo") {
+        syncTypo();
+        modeSeg.refresh();
+      }
     }
     LG.refreshJellies();
     dispatchEvent(new Event("cursor-reread"));
   }
   function closePanel() {
     if (!openName) return;
-    if (panels[openName].contains(document.activeElement)) document.activeElement.blur();
-    panels[openName].removeAttribute("data-open");
+    const prev = openName;
+    if (panels[prev] && panels[prev].contains(document.activeElement)) document.activeElement.blur();
+    if (prev === "search" || prev === "tts") {
+      if (prev === "search") q.blur();
+      setIsland("compact");
+    } else if (panels[prev]) {
+      panels[prev].removeAttribute("data-open");
+    }
     delete scrim.dataset.on;
     for (const b of $$("#tools [aria-expanded]")) b.removeAttribute("aria-expanded");
     tools.rest(null);
-    if (openName === "search") q.blur();
     openName = null;
     dispatchEvent(new Event("cursor-reread"));
   }
@@ -1162,13 +1332,15 @@
     if (on !== markBtnState) {
       markBtnState = on;
       markBtn.setAttribute("aria-pressed", String(on));
+      island.dataset.marked = on ? "on" : "";
     }
   }
   function toggleMark() {
     if (!R.book) return;
     const v = visibleRange();
     const hits = R.marks.filter((m) => m.ch === v.ch && m.p >= v.p0 && m.p <= v.p1);
-    if (hits.length) R.marks = R.marks.filter((m) => !hits.includes(m));
+    const removed = hits.length > 0;
+    if (removed) R.marks = R.marks.filter((m) => !hits.includes(m));
     else {
       const p = v.p0;
       const text = R.book.chapters[v.ch].paras[p] || R.book.chapters[v.ch].title;
@@ -1176,6 +1348,7 @@
     }
     marksChanged();
     playIcon($('#tools [data-act="mark"] .ico'));
+    islandNotice("bookmark", removed ? "已移除书签" : "已添加书签");
   }
 
   /* ---------- search ---------- */
@@ -1187,10 +1360,18 @@
     qTimer = setTimeout(runSearch, 150);
   });
   $("#qClear").addEventListener("click", () => {
+    if (!q.value) return closePanel();
     q.value = "";
     runSearch();
     q.focus();
   });
+  let searchGlassT = 0;
+  function refreshSearchIslandGlass() {
+    if (islandState !== "search") return;
+    islandShell.style.height = "";
+    clearTimeout(searchGlassT);
+    searchGlassT = setTimeout(() => islandState === "search" && syncIslandGlass("search"), 120);
+  }
   function runSearch() {
     const term = q.value.trim();
     hits = [];
@@ -1198,6 +1379,7 @@
     if (!term || !R.book) {
       results.innerHTML = "";
       $("#qCount").textContent = "";
+      refreshSearchIslandGlass();
       return;
     }
     const low = term.toLowerCase();
@@ -1228,6 +1410,7 @@
           return `<button class="hit" data-h="${idx}"><span class="label">${esc(no ? "#" + no : "")} ${esc(name || chs[h.ch].title)}</span><span class="hit-text">${a > 0 ? "…" : ""}${esc(t.slice(a, h.off))}<mark>${esc(t.slice(h.off, h.off + L))}</mark>${esc(t.slice(h.off + L, b))}${b < t.length ? "…" : ""}</span></button>`;
         })
         .join("") + (total > hits.length ? `<div class="more">${icon("ellipsis")}</div>` : "");
+    refreshSearchIslandGlass();
   }
   results.addEventListener("click", (e) => {
     const b = e.target.closest(".hit");
@@ -1326,6 +1509,7 @@
     if (R.book) {
       renderAt(a.ch, a.p);
       if (m === "page") setBars(true);
+      islandNotice(m === "page" ? "book-open" : "scroll-text", m === "page" ? "翻页模式" : "滚动模式");
     }
   }
   $("#resetTypo").addEventListener("click", () => {
@@ -1333,6 +1517,7 @@
     syncTypo();
     relayout();
     saveSettings();
+    islandNotice("rotate-ccw", "已恢复默认排版");
   });
   $("#themeQuick").addEventListener("click", () => {
     const t = THEMES.find((x) => x.id === S.theme) || THEMES[0];
@@ -1359,18 +1544,32 @@
     pickVoice();
     synth.addEventListener && synth.addEventListener("voiceschanged", pickVoice);
   }
+  function syncIslandTts() {
+    if (!R.book) return;
+    const ch = R.book.chapters[T.ch] || R.book.chapters[R.ch];
+    if (!ch) return;
+    const { name } = TXT.splitTitle(ch.title);
+    islTtsTitle.textContent = name || ch.title;
+    const total = ch.paras.length;
+    islTtsSub.textContent = T.p < 0 ? ch.title : `${T.p + 1} / ${total}`;
+    islRate.textContent = RANGES.rate.fmt(S.rate);
+  }
   function ttsUI() {
     const b = $('#bar [data-act="tts"]');
     b.setAttribute("aria-pressed", String(T.on));
     $("[data-tts-icon]").toggleAttribute("data-on", T.on);
+    island.dataset.tts = T.on ? "on" : "";
+    if (!T.on && openName === "tts") closePanel();
   }
   function ttsStart() {
-    if (!synth || !R.book) return toast("headphones");
+    if (!synth || !R.book) return islandNotice("headphones", "当前浏览器不支持朗读");
     ensureTTS();
     T.on = true;
     ttsUI();
     const a = anchor();
     speak(a.ch, a.p === 0 ? -1 : a.p);
+    syncIslandTts();
+    islandNotice("headphones", "开始朗读");
   }
   function ttsRestart() {
     if (!T.on) return;
@@ -1392,6 +1591,7 @@
     if (p >= chs[ch].paras.length) return speak(ch + 1, -1);
     T.ch = ch;
     T.p = p;
+    syncIslandTts();
     follow(ch, p);
     const text = p < 0 ? chs[ch].title : chs[ch].paras[p];
     const u = new SpeechSynthesisUtterance(text);
@@ -1513,13 +1713,17 @@
     renderMarks();
     tabPick("list");
     const pos = entry.pos || { ch: 0, p: 0 };
+    clearTimeout(islandNoticeT);
+    setIsland("compact", { instant: true });
     R.barsShown = null;
     setBars(true);
     renderAt(pos.ch, pos.p);
     upsertEntry({ id, last: Date.now() });
     glassify($("#rdTop"));
+    glassify(island);
     glassify($("#rdBottom"));
     jellyify($("#rdTop"));
+    jellyify(island);
     jellyify($("#rdBottom"));
     LG.refreshJellies();
   }
